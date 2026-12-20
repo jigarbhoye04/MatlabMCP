@@ -165,14 +165,10 @@ async def getVariable(variable_name: str) -> Dict[str, Any]:
         return {"status": "error", "error_type": "ValueError", "message": "Invalid variable_name: must be a non-empty string."}
 
     try:
-        # Synchronous part for asyncio.to_thread
-        def get_var_from_matlab_sync():
-            # Check if variable exists directly in the workspace
-            if variable_name not in engine.workspace:
-                raise KeyError(f"Variable '{variable_name}' not found in MATLAB workspace.")
-            return engine.workspace[variable_name]
-
-        matlab_value = await asyncio.to_thread(get_var_from_matlab_sync)
+        try:
+            matlab_value = await asyncio.to_thread(lambda: engine.workspace[variable_name])
+        except NameError as error:
+            raise KeyError(f"Variable '{variable_name}' not found in MATLAB workspace.") from error
         python_value = matlab_to_python(matlab_value)
 
         # Test JSON serialization of the converted value
