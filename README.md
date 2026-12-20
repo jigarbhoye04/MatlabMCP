@@ -6,6 +6,7 @@ This is an implementation of a Model Context Protocol (MCP) server for MATLAB. I
 
 *   **Execute MATLAB Code:** Run arbitrary MATLAB code snippets via the `runMatlabCode` tool.
 *   **Retrieve Variables:** Get the value of variables from the MATLAB workspace using the `getVariable` tool.
+*   **Bounded Results:** `runMatlabCode` returns at most 20,000 output characters by default (`max_output_chars`), keeping the beginning and end. `getVariable` returns at most 1,000 elements or characters by default (`max_elements`); larger values return a prefix in MATLAB linear-index order, plus `truncated`, `size`, and `numel`.
 *   **Structured Communication:** Tools return results and errors as structured JSON for easier programmatic use by clients.
 *   **Non-Blocking Execution:** MATLAB engine calls are run asynchronously using `asyncio.to_thread` to prevent blocking the server.
 *   **Standard Logging:** Uses Python's standard `logging` module, outputting to `stderr` for visibility in client logs.
