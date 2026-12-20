@@ -1,6 +1,6 @@
 """Helpers that keep MCP tool results within a predictable size."""
 
-from typing import Any, Dict
+from typing import Any
 
 import numpy as np
 
@@ -8,7 +8,7 @@ DEFAULT_MAX_ELEMENTS = 1000
 DEFAULT_MAX_OUTPUT_CHARS = 20000
 
 
-def bound_text(text: str, max_chars: int) -> Dict[str, Any]:
+def bound_text(text: str, max_chars: int) -> dict[str, Any]:
     """Keep the beginning and end of text that exceeds max_chars."""
     if len(text) <= max_chars:
         return {"text": text, "truncated": False}
@@ -18,7 +18,7 @@ def bound_text(text: str, max_chars: int) -> Dict[str, Any]:
     return {"text": text[:head] + marker + text[len(text) - tail:], "truncated": True, "total_chars": len(text)}
 
 
-def bound_array(array: np.ndarray, max_elements: int) -> Dict[str, Any]:
+def bound_array(array: np.ndarray, max_elements: int) -> dict[str, Any]:
     """Return a JSON-ready array, or a MATLAB-ordered preview when it is too large."""
     if array.size <= max_elements:
         squeezed = array.squeeze()
