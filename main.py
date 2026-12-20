@@ -1,3 +1,4 @@
+import argparse
 import sys
 import json
 import asyncio
@@ -10,6 +11,7 @@ import os
 # MCP specific imports
 from mcp.server.fastmcp import FastMCP
 import mcp.types as types
+from matlab_session import select_shared_matlab_session
 
 
 logging.basicConfig(
@@ -22,32 +24,7 @@ logger = logging.getLogger("MatlabMCP")
 import matlab.engine
 mcp = FastMCP("MatlabMCP") 
 
-# --- MATLAB Engine Connection ---
-logger.info("Finding shared MATLAB sessions...")
-names = matlab.engine.find_matlab()
-logger.info(f"Found sessions: {names}")
-
-eng = None
-if not names:
-    logger.error("No shared MATLAB sessions found. This server requires a shared MATLAB session.")
-    logger.error("Please start MATLAB and run 'matlab.engine.shareEngine' in its Command Window.")
-    sys.exit(1) # Exit if no MATLAB found
-else:
-    session_name = names[0]
-    logger.info(f"Attempting to connect to MATLAB session: {session_name}")
-    try:
-        eng = matlab.engine.connect_matlab(session_name)
-        logger.info(f"Successfully connected to shared MATLAB session: {session_name}")
-    except matlab.engine.EngineError as e:
-        logger.error(f"Error connecting to MATLAB session '{session_name}': {e}", exc_info=True)
-        sys.exit(1) # Exit if connection fails
-    except Exception as e: # Catch any other unexpected connection error
-        logger.error(f"An unexpected error occurred while trying to connect to MATLAB: {e}", exc_info=True)
-        sys.exit(1)
-
-if eng is None: # Should not be reached if sys.exit(1) was hit, but as a safeguard
-    logger.critical("MATLAB engine 'eng' is None after connection attempt. Exiting.")
-    sys.exit(1)
+eng: matlab.engine.MatlabEngine | None = None
 
 # --- Helper Function ---
 def matlab_to_python(data: Any) -> Any:
@@ -179,22 +156,24 @@ async def getVariable(variable_name: str) -> Dict[str, Any]:
 
     logger.info(f"getVariable request for: '{variable_name}'")
 
-    if not eng: # Should be caught at startup
+    engine = eng
+    if engine is None:
         logger.error("getVariable: MATLAB engine not available.")
         return {"status": "error", "error_type": "RuntimeError", "message": "MATLAB engine not available."}
     if not variable_name or not isinstance(variable_name, str): # Basic input validation
         logger.warning(f"getVariable: Invalid variable_name provided: {variable_name}")
         return {"status": "error", "error_type": "ValueError", "message": "Invalid variable_name: must be a non-empty string."}
 
-    try:
-        # Synchronous part for asyncio.to_thread
-        def get_var_from_matlab_sync():
-            # Check if variable exists directly in the workspace
-            if variable_name not in eng.workspace:
-                raise KeyError(f"Variable '{variable_name}' not found in MATLAB workspace.")
-            return eng.workspace[variable_name]
+    def read_workspace_variable():
+        try:
+            return engine.workspace[variable_name]
+        except (NameError, matlab.engine.MatlabExecutionError) as error:
+            if isinstance(error, matlab.engine.MatlabExecutionError) and engine.exist(variable_name, "var") != 0:
+                raise
+            raise KeyError(f"Variable '{variable_name}' not found in MATLAB workspace.") from error
 
-        matlab_value = await asyncio.to_thread(get_var_from_matlab_sync)
+    try:
+        matlab_value = await asyncio.to_thread(read_workspace_variable)
         python_value = matlab_to_python(matlab_value)
 
         # Test JSON serialization of the converted value
@@ -220,9 +199,24 @@ async def getVariable(variable_name: str) -> Dict[str, Any]:
         return {"status": "error", "error_type": e.__class__.__name__, "message": f"An unexpected error occurred: {str(e)}"}
 
 
-if __name__ == "__main__":
-    logger.info("Starting MATLAB MCP server...")
-    # mcp.run() blocks until shutdown
+def main() -> int:
+    global eng
+    parser = argparse.ArgumentParser(description="Run the MATLAB MCP server over stdio.")
+    parser.add_argument("--matlab-session", metavar="NAME", help="Exact name of a shared MATLAB session.")
+    args = parser.parse_args()
+
+    try:
+        session_name = select_shared_matlab_session(matlab.engine.find_matlab(), args.matlab_session)
+        eng = matlab.engine.connect_matlab(session_name)
+    except (ValueError, matlab.engine.EngineError) as error:
+        logger.error("Could not attach to MATLAB: %s", error)
+        return 1
+
+    logger.info("Connected to shared MATLAB session %r. Starting MCP server...", session_name)
     mcp.run(transport='stdio')
-    # This line will only execute AFTER the server has stopped.
     logger.info("MATLAB MCP Server has shut down.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

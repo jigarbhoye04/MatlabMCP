@@ -81,6 +81,21 @@ To use this server with Claude Desktop:
 4.  Save the file and **restart Claude Desktop**.
 5.  **Logging:** Server logs (from Python's `logging` module) will appear in Claude Desktop's MCP log files (accessible via `tail -f ~/Library/Logs/Claude/mcp-server-MatlabMCP.log` on macOS or checking `%APPDATA%\Claude\logs\` on Windows).
 
+## Use Multiple MATLAB Sessions
+
+In each MATLAB session you want to use, run `matlab.engine.shareEngine` with a different name. For example, run one of these commands in each of three separate MATLAB processes:
+
+```matlab
+matlab.engine.shareEngine('AgentA')
+matlab.engine.shareEngine('AgentB')
+matlab.engine.shareEngine('AgentC')
+```
+
+In each agent's MCP configuration, add `--matlab-session` and the matching name **after** `main.py` in `args`. For example, the configuration for the agent assigned to `AgentB` ends with `"run", "main.py", "--matlab-session", "AgentB"`. Configure only the assigned server in each client if it should use just one workspace. For MATLAB processes that are already shared, use their existing names; `matlab.engine.find_matlab()` in Python lists them.
+
+Each server connects by exact name and keeps using that engine. With no option, it connects only if there is exactly one shared session. A missing name or multiple sessions without a selection is a startup error. If MATLAB exits, the server does not switch sessions; restart the server after sharing the intended session again.
+
+The engine connection does not send mouse or keyboard input. This separates MATLAB process state and base workspaces, not files, tool permissions, or GUI input. Use trusted MCP clients: they can execute code in the MATLAB session you share. Avoid editing the same workspace interactively while an agent is running code in it.
 
 ## Development
 
@@ -92,10 +107,13 @@ MatlabMCP/
 │   └── Images/
 │   └── Updates.md             # Documentation for updates and changes
 ├── main.py                    # The MCP server script
+├── matlab_session.py          # Shared-session selection
 ├── pyproject.toml             # Project metadata and dependencies
 ├── README.md                  # This file
 └── uv.lock                    # Lock file for dependencies
 ```
+
+Run `python -m unittest discover -s tests` to test session selection without MATLAB.
 
 ## Documentation
 Check out [Updates](./Docs/Updates.md) for detailed documentation on the server's features, usage, and development notes.
