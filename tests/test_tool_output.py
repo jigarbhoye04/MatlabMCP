@@ -21,9 +21,15 @@ class ToolOutputTests(unittest.TestCase):
 
     def test_keeps_the_beginning_and_end_of_long_text(self):
         self.assertEqual(
-            bound_text("abcdefghij", 4),
-            {"text": "ab\n... [6 characters omitted] ...\nij", "truncated": True, "total_chars": 10},
+            bound_text("a" * 50 + "b" * 50, 40),
+            {"text": "aaa\n... [93 characters omitted] ...\nbbbb", "truncated": True, "total_chars": 100},
         )
+
+    def test_never_returns_more_than_the_limit(self):
+        cases = [(length, limit) for length in (2, 10, 99) for limit in range(1, length)]
+        cases += [(100_000, limit) for limit in (1, 32, 33, 34, 35, 20_000, 99_999)]
+        for length, limit in cases:
+            self.assertLessEqual(len(bound_text("x" * length, limit)["text"]), limit, (length, limit))
 
 
 if __name__ == "__main__":

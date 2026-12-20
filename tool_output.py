@@ -9,12 +9,21 @@ DEFAULT_MAX_OUTPUT_CHARS = 20000
 
 
 def bound_text(text: str, max_chars: int) -> dict[str, Any]:
-    """Keep the beginning and end of text that exceeds max_chars."""
+    """Return at most max_chars characters, keeping the beginning and end of longer text."""
     if len(text) <= max_chars:
         return {"text": text, "truncated": False}
-    marker = f"\n... [{len(text) - max_chars} characters omitted] ...\n"
-    head = max_chars // 2
-    tail = max_chars - head
+    # The marker counts toward the limit, and its length depends on the omitted count.
+    kept = max_chars
+    while True:
+        marker = f"\n... [{len(text) - kept} characters omitted] ...\n"
+        next_kept = max_chars - len(marker)
+        if next_kept == kept or next_kept < 0:
+            break
+        kept = next_kept
+    if next_kept < 0:
+        return {"text": text[:max_chars], "truncated": True, "total_chars": len(text)}
+    head = kept // 2
+    tail = kept - head
     return {"text": text[:head] + marker + text[len(text) - tail:], "truncated": True, "total_chars": len(text)}
 
 
